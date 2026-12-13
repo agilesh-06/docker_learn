@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XOXO</title>
+<style>
+  :root {
+    --bg: #1d2a33;
+    --panel: #26363f;
+    --line: #3b505c;
+    --x: #f2b84b;
+    --o: #6fd3c4;
+    --text: #e8eef1;
+    --muted: #9db0ba;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  }
+  .game {
+    width: min(92vw, 380px);
+    text-align: center;
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 2.4rem;
+    letter-spacing: 0.2em;
+  }
+  h1 .x { color: var(--x); }
+  h1 .o { color: var(--o); }
+  .status {
+    height: 1.6em;
+    margin: 6px 0 16px;
+    color: var(--muted);
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 8px;
+    background: var(--line);
+    border-radius: 14px;
+  }
+  .cell {
+    aspect-ratio: 1;
+    border: 0;
+    border-radius: 8px;
+    background: var(--panel);
+    font-size: clamp(2.6rem, 14vw, 4rem);
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.15s;
+  }
+  .cell:hover:not(:disabled) { background: #2f434e; }
+  .cell:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  .cell:disabled { cursor: default; }
+  .cell.X { color: var(--x); }
+  .cell.O { color: var(--o); }
+  .cell.win { background: #3d5a47; transform: scale(1.04); }
+  .scores {
+    display: flex;
+    justify-content: space-between;
+    margin: 18px 0;
+    gap: 8px;
+  }
+  .score {
+    flex: 1;
+    padding: 10px 4px;
+    background: var(--panel);
+    border-radius: 8px;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  .score b { display: block; font-size: 1.5rem; color: var(--text); }
+  .controls { display: flex; gap: 8px; }
+  button.ctl {
+    flex: 1;
+    padding: 11px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--x);
+    color: #1d2a33;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button.ctl.alt { background: var(--panel); color: var(--text); }
+  button.ctl:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .cell { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main class="game">
+  <h1><span class="x">X</span><span class="o">O</span><span class="x">X</span><span class="o">O</span></h1>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="board" id="board"></div>
+  <div class="scores">
+    <div class="score">X wins<b id="sx">0</b></div>
+    <div class="score">Draws<b id="sd">0</b></div>
+    <div class="score">O wins<b id="so">0</b></div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="restart">New round</button>
+    <button class="ctl alt" id="mode">Mode: 2 players</button>
+  </div>
+</main>
+
+<script>
+  const WINS = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const scores = { X: 0, O: 0, D: 0 };
+  let board, current, over, vsComputer = false;
+
+  const cells = [];
+  for (let i = 0; i < 9; i++) {
+    const b = document.createElement("button");
+    b.className = "cell";
+    b.setAttribute("aria-label", "Cell " + (i + 1));
+    b.addEventListener("click", () => play(i));
+    boardEl.appendChild(b);
+    cells.push(b);
+  }
+
+  function reset() {
+    board = Array(9).fill("");
+    current = "X";
+    over = false;
+    cells.forEach(c => { c.textContent = ""; c.className = "cell"; c.disabled = false; });
+    statusEl.textContent = "X's turn";
+  }
+
+  function winner(b) {
+    for (const line of WINS) {
+      const [a, c, d] = line;
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) return { who: b[a], line };
+    }
+    return null;
+  }
+
+  function play(i) {
+    if (over || board[i]) return;
+    board[i] = current;
+    cells[i].textContent = current;
+    cells[i].classList.add(current);
+    cells[i].disabled = true;
+
+    const w = winner(board);
+    if (w) {
+      over = true;
+      w.line.forEach(n => cells[n].classList.add("win"));
+      scores[w.who]++;
+      statusEl.textContent = w.who + " wins!";
+      finish();
+      return;
+    }
+    if (board.every(Boolean)) {
+      over = true;
+      scores.D++;
+      statusEl.textContent = "It's a draw.";
+      finish();
+      return;
+    }
+    current = current === "X" ? "O" : "X";
+    statusEl.textContent = current + "'s turn";
+    if (vsComputer && current === "O") {
+      cells.forEach(c => c.disabled = true);
+      setTimeout(() => {
+        cells.forEach((c, n) => c.disabled = !!board[n]);
+        play(bestMove());
+      }, 350);
+    }
+  }
+
+  function finish() {
+    cells.forEach(c => c.disabled = true);
+    document.getElementById("sx").textContent = scores.X;
+    document.getElementById("so").textContent = scores.O;
+    document.getElementById("sd").textContent = scores.D;
+  }
+
+  // Minimax: computer plays O and never loses
+  function minimax(b, turn) {
+    const w = winner(b);
+    if (w) return w.who === "O" ? 1 : -1;
+    if (b.every(Boolean)) return 0;
+    let best = turn === "O" ? -2 : 2;
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = turn;
+      const s = minimax(b, turn === "O" ? "X" : "O");
+      b[i] = "";
+      best = turn === "O" ? Math.max(best, s) : Math.min(best, s);
+    }
+    return best;
+  }
+
+  function bestMove() {
+    let best = -2, move = -1;
+    for (let i = 0; i < 9; i++) {
+      if (board[i]) continue;
+      board[i] = "O";
+      const s = minimax(board, "X");
+      board[i] = "";
+      if (s > best) { best = s; move = i; }
+    }
+    return move;
+  }
+
+  document.getElementById("restart").addEventListener("click", reset);
+  document.getElementById("mode").addEventListener("click", e => {
+    vsComputer = !vsComputer;
+    e.target.textContent = "Mode: " + (vsComputer ? "vs computer" : "2 players");
+    scores.X = scores.O = scores.D = 0;
+    finish();
+    reset();
+  });
+
+  reset();
+</script>
+</body>
+</html>
